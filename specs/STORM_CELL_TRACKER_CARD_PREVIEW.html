@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌩️ Storm Cell Tracker — Card Preview</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #1a1a2e;
+    color: #e0e0e0;
+    min-height: 100vh;
+    padding: 20px;
+  }
+
+  h1 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: #aaa;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .subtitle {
+    font-size: 0.8rem;
+    color: #666;
+    margin-bottom: 20px;
+  }
+
+  .ha-card {
+    background: #1e1e1e;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.5);
+    max-width: 700px;
+    margin: 0 auto 32px;
+  }
+
+  .card-header {
+    padding: 12px 16px 8px;
+    font-size: 0.75rem;
+    color: #888;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-bottom: 1px solid #2a2a2a;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-header .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #4CAF50;
+    box-shadow: 0 0 6px #4CAF50;
+  }
+
+  #map {
+    width: 100%;
+    height: 480px;
+  }
+
+  /* ── Tooltip ── */
+  .storm-tooltip {
+    position: absolute;
+    background: rgba(0,0,0,0.88);
+    color: #fff;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.7;
+    padding: 10px 14px;
+    border-radius: 7px;
+    pointer-events: none;
+    z-index: 1000;
+    min-width: 280px; max-width: 320px;
+    border: 1px solid rgba(255,255,255,0.1);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+    display: none;
+  }
+
+  .storm-tooltip .tt-title {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(255,255,255,0.15);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .storm-tooltip .tt-title.approaching { color: #FF9800; }
+  .storm-tooltip .tt-title.inside      { color: #F44336; }
+  .storm-tooltip .tt-title.stable      { color: #FFC107; }
+  .storm-tooltip .tt-title.away        { color: #8BC34A; }
+  .storm-tooltip .tt-title.overhead    { color: #F44336; }
+
+  /* Two-column grid layout for approaching / inside */
+  .tt-grid {
+    display: grid;
+    grid-template-columns: auto 72px 64px;
+    gap: 1px 8px;
+  }
+
+  .tt-grid .tt-col-head {
+    color: #666;
+    font-size: 10px;
+    text-align: right;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    margin-bottom: 2px;
+  }
+
+  .tt-grid .tt-col-head:first-child { color: transparent; }
+
+  .tt-grid .tt-row-label {
+    color: #aaa;
+    white-space: nowrap;
+    padding-right: 4px;
+  }
+
+  .tt-grid .tt-cell {
+    color: #fff;
+    text-align: right;
+  }
+
+  
+
+  /* Single-column rows for stable / moving away */
+  .tt-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    white-space: nowrap;
+  }
+
+  .tt-label { color: #aaa; }
+  .tt-value { color: #fff; text-align: right; }
+
+  /* ── Controls ── */
+  .controls {
+    max-width: 700px;
+    margin: 0 auto 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ctrl-btn {
+    background: #2a2a3e;
+    border: 1px solid #444;
+    color: #ccc;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .ctrl-btn:hover { background: #383858; border-color: #666; color: #fff; }
+  .ctrl-btn.active { background: #4CAF50; border-color: #4CAF50; color: #fff; }
+
+  .legend {
+    max-width: 700px;
+    margin: 0 auto 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 0.75rem;
+    color: #888;
+    padding: 10px 0;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .legend-swatch {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.4);
+  }
+
+  .note {
+    max-width: 700px;
+    margin: 0 auto;
+    font-size: 0.72rem;
+    color: #555;
+    padding: 4px 0 20px;
+  }
+</style>
+</head>
+<body>
+
+<h1>🌩️ Storm Cell Tracker</h1>
+<p class="subtitle">Card visual prototype — hover or tap cells to see tooltips</p>
+
+<div class="controls">
+  <button class="ctrl-btn active" onclick="setScenario('normal')">Normal scenario</button>
+  <button class="ctrl-btn" onclick="setScenario('threat')">Storm approaching</button>
+  <button class="ctrl-btn" onclick="setScenario('inside')">Storm inside bubble</button>
+  <button class="ctrl-btn" onclick="setScenario('overhead')">Overhead</button>
+  <button class="ctrl-btn" onclick="setScenario('clear')">All clear</button>
+</div>
+
+<div class="ha-card">
+  <div class="card-header">
+    <div class="dot"></div>
+    Storm Cell Tracker
+  </div>
+  <div id="map"></div>
+</div>
+
+<div class="legend">
+  <div class="legend-item">
+    <div class="legend-swatch" style="background:rgba(76,175,80,0.0);border-color:#4CAF50;width:18px;height:18px;border-radius:50%;border:2px solid #4CAF50;"></div>
+    Safety bubble
+  </div>
+  <div class="legend-item">
+    <div class="legend-swatch" style="background:rgba(255,193,7,0.35);"></div>
+    Storm cell
+  </div>
+  <div class="legend-item">
+    <div class="legend-swatch" style="background:rgba(255,152,0,0.35);"></div>
+    Most threatening
+  </div>
+  <div class="legend-item">
+    <div class="legend-swatch" style="background:rgba(244,67,54,0.35);"></div>
+    Inside bubble
+  </div>
+</div>
+
+<p class="note">This is a visual prototype with simulated data. In production this card reads live entities from the Storm Cell Tracker integration.</p>
+
+<div class="storm-tooltip" id="tooltip"></div>
+
+<script>
+const HOME = [52.09, 5.12];
+const map = L.map('map', { center: HOME, zoom: 7, zoomControl: true });
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap contributors',
+  maxZoom: 18,
+}).addTo(map);
+
+let bubbleCircle = null;
+let cellLayers = [];
+const tooltip = document.getElementById('tooltip');
+let tooltipVisible = false;
+
+const SCENARIOS = {
+  normal: {
+    bubble_km: 80,
+    cells: [
+      {
+        lat: 52.9, lng: 4.2, radius_km: 35,
+        movement: 'away', speed_kmh: 28, bearing: 300,
+        trend: 'weakening', is_most_threatening: false, impact: 'negligible',
+        cpa_edge_km: 95, cpa_center_km: 130, tcpa_edge_min: null, tcpa_center_min: null,
+      },
+      {
+        lat: 51.2, lng: 6.8, radius_km: 45,
+        movement: 'stable', speed_kmh: 0, bearing: 0,
+        trend: 'steady', is_most_threatening: true, impact: 'negligible',
+        cpa_edge_km: 62, cpa_center_km: 108, tcpa_edge_min: null, tcpa_center_min: null,
+      },
+      {
+        lat: 53.4, lng: 7.1, radius_km: 25,
+        movement: 'away', speed_kmh: 18, bearing: 45,
+        trend: 'weakening', is_most_threatening: false, impact: 'negligible',
+        cpa_edge_km: 180, cpa_center_km: 205, tcpa_edge_min: null, tcpa_center_min: null,
+      },
+    ]
+  },
+  threat: {
+    bubble_km: 80,
+    cells: [
+      {
+        lat: 51.3, lng: 3.4, radius_km: 50,
+        movement: 'approaching', speed_kmh: 42, bearing: 75,
+        trend: 'increasing', is_most_threatening: true, impact: 'pay_attention',
+        cpa_edge_km: 18, cpa_center_km: 8, tcpa_edge_min: 23, tcpa_center_min: 41,
+      },
+      {
+        lat: 53.6, lng: 6.4, radius_km: 30,
+        movement: 'away', speed_kmh: 22, bearing: 330,
+        trend: 'steady', is_most_threatening: false, impact: 'negligible',
+        cpa_edge_km: 140, cpa_center_km: 170, tcpa_edge_min: null, tcpa_center_min: null,
+      },
+    ]
+  },
+  inside: {
+    bubble_km: 80,
+    cells: [
+      {
+        lat: 52.5, lng: 4.6, radius_km: 55,
+        movement: 'approaching', speed_kmh: 30, bearing: 85,
+        trend: 'increasing', is_most_threatening: true, impact: 'prepare',
+        cpa_edge_km: -5, cpa_center_km: 22, tcpa_edge_min: null, tcpa_center_min: 18,
+        edge_inside_by_km: 5,
+      },
+    ]
+  },
+  overhead: {
+    bubble_km: 80,
+    cells: [
+      {
+        lat: 52.09, lng: 5.12, radius_km: 65,
+        movement: 'approaching', speed_kmh: 15, bearing: 90,
+        trend: 'increasing', is_most_threatening: true, impact: 'overhead',
+        cpa_edge_km: -30, cpa_center_km: -5, tcpa_edge_min: null, tcpa_center_min: null,
+      },
+    ]
+  },
+  clear: { bubble_km: 80, cells: [] },
+};
+
+function metersFromKm(km) { return km * 1000; }
+
+function cellColour(cell) {
+  if (cell.impact === 'overhead' || cell.impact === 'prepare') return '#F44336';
+  if (cell.is_most_threatening) return '#FF9800';
+  return '#FFC107';
+}
+
+function bearingToVector(bearing, length) {
+  const rad = (bearing - 90) * Math.PI / 180;
+  return { dx: Math.cos(rad) * length, dy: -Math.sin(rad) * length };
+}
+
+function drawArrow(latlng, bearing, speedKmh) {
+  if (speedKmh < 2) return null;
+  const lengthPx = Math.min(60, Math.max(10, speedKmh * 0.8));
+  const point = map.latLngToContainerPoint(latlng);
+  const vec = bearingToVector(bearing, lengthPx);
+  const endPoint = L.point(point.x + vec.dx, point.y + vec.dy);
+  const endLatLng = map.containerPointToLatLng(endPoint);
+
+  const arrow = L.polyline([latlng, endLatLng], { color: 'white', weight: 2, opacity: 0.9 }).addTo(map);
+
+  const arrowIcon = L.divIcon({
+    html: `<svg width="10" height="10" viewBox="0 0 10 10">
+      <polygon points="5,0 10,10 0,10" fill="white" opacity="0.9"
+        transform="rotate(${bearing}, 5, 5)"/>
+    </svg>`,
+    iconSize: [10, 10], iconAnchor: [5, 5], className: '',
+  });
+  const arrowHead = L.marker(endLatLng, { icon: arrowIcon, interactive: false }).addTo(map);
+  return [arrow, arrowHead];
+}
+
+function trendIcon(trend) {
+  if (trend === 'increasing') return '▲';
+  if (trend === 'weakening') return '▼';
+  return '—';
+}
+
+function formatDist(km) {
+  if (km == null) return '—';
+  return Math.abs(Math.round(km)) + ' km';
+}
+
+function grid(rows) {
+  // rows: array of [label, distVal, timeVal]
+  // header row first
+  let html = '<div class="tt-grid">';
+  html += '<div class="tt-col-head"></div>';
+  html += '<div class="tt-col-head">Distance</div>';
+  html += '<div class="tt-col-head">Time</div>';
+  rows.forEach(([label, dist, time]) => {
+    
+    html += `<div class="tt-row-label">${label}</div>`;
+    html += `<div class="tt-cell">${dist}</div>`;
+    html += `<div class="tt-cell">${time}</div>`;
+  });
+  html += '</div>';
+  return html;
+}
+
+function row(label, value) {
+  return `<div class="tt-row"><span class="tt-label">${label}</span><span class="tt-value">${value}</span></div>`;
+}
+
+function buildTooltipHTML(cell) {
+  const { movement, impact, cpa_edge_km, cpa_center_km, tcpa_edge_min, tcpa_center_min, edge_inside_by_km } = cell;
+
+  if (impact === 'overhead') {
+    return `<div class="tt-title overhead">⚡ Overhead!</div>`
+      + `<div style="color:#ccc;font-size:11px;white-space:nowrap;">Storm centre is inside your bubble</div>`;
+  }
+
+  if (impact === 'prepare') {
+    return `<div class="tt-title inside">⚡ Inside your bubble!</div>`
+      + grid([
+          ['Edge inside by:', formatDist(edge_inside_by_km || 5), '—'],
+          ['At its worst:', formatDist(cpa_center_km), tcpa_center_min + ' min'],
+        ]);
+  }
+
+  if (movement === 'approaching') {
+    return `<div class="tt-title approaching">⚡ Coming your way</div>`
+      + grid([
+          ['Enters bubble:', formatDist(cpa_edge_km), tcpa_edge_min + ' min'],
+          ['At its worst:', formatDist(cpa_center_km), tcpa_center_min + ' min'],
+        ]);
+  }
+
+  if (movement === 'stable') {
+    return `<div class="tt-title stable">⚡ Passing by</div>`
+      + row('Closest edge will get:', formatDist(cpa_edge_km))
+      + row('Closest centre will get:', formatDist(cpa_center_km));
+  }
+
+  if (movement === 'away') {
+    return `<div class="tt-title away">⚡ Moving away</div>`
+      + row('Edge now:', formatDist(cpa_edge_km) + ' from your bubble')
+      + row('Centre now:', formatDist(cpa_center_km) + ' from your bubble');
+  }
+
+  return '';
+}
+
+function showTooltip(e, cell) {
+  tooltip.innerHTML = buildTooltipHTML(cell);
+  tooltip.style.display = 'block';
+  moveTooltip(e);
+  tooltipVisible = true;
+}
+
+function moveTooltip(e) {
+  const x = e.originalEvent ? e.originalEvent.clientX : e.clientX;
+  const y = e.originalEvent ? e.originalEvent.clientY : e.clientY;
+  const tw = tooltip.offsetWidth;
+  const th = tooltip.offsetHeight;
+  const margin = 14;
+  let left = x + margin;
+  let top = y - th - margin;
+  if (left + tw > window.innerWidth) left = x - tw - margin;
+  if (top < 0) top = y + margin;
+  tooltip.style.left = left + 'px';
+  tooltip.style.top = top + 'px';
+}
+
+function hideTooltip() {
+  tooltip.style.display = 'none';
+  tooltipVisible = false;
+}
+
+function renderScenario(key) {
+  cellLayers.forEach(l => {
+    if (Array.isArray(l)) l.forEach(x => map.removeLayer(x));
+    else map.removeLayer(l);
+  });
+  cellLayers = [];
+  if (bubbleCircle) { map.removeLayer(bubbleCircle); bubbleCircle = null; }
+  hideTooltip();
+
+  const scenario = SCENARIOS[key];
+
+  bubbleCircle = L.circle(HOME, {
+    radius: metersFromKm(scenario.bubble_km),
+    color: '#4CAF50', weight: 2, fill: false, interactive: false,
+  }).addTo(map);
+  cellLayers.push(bubbleCircle);
+
+  const homeIcon = L.divIcon({
+    html: `<div style="width:10px;height:10px;background:#4CAF50;border-radius:50%;border:2px solid white;box-shadow:0 0 6px #4CAF50;"></div>`,
+    iconSize: [10, 10], iconAnchor: [5, 5], className: '',
+  });
+  cellLayers.push(L.marker(HOME, { icon: homeIcon, interactive: false }).addTo(map));
+
+  scenario.cells.forEach(cell => {
+    const colour = cellColour(cell);
+    const circle = L.circle([cell.lat, cell.lng], {
+      radius: metersFromKm(cell.radius_km),
+      color: 'white',
+      weight: (cell.is_most_threatening || cell.impact === 'prepare' || cell.impact === 'overhead') ? 1.5 : 1,
+      fillColor: colour,
+      fillOpacity: 0.35,
+    }).addTo(map);
+
+    const trendMarkerIcon = L.divIcon({
+      html: `<div style="color:white;font-size:11px;font-weight:bold;text-shadow:0 0 3px rgba(0,0,0,0.8);pointer-events:none;">${trendIcon(cell.trend)}</div>`,
+      iconSize: [12, 12], iconAnchor: [6, 6], className: '',
+    });
+    const trendMarker = L.marker([cell.lat, cell.lng], { icon: trendMarkerIcon, interactive: false }).addTo(map);
+
+    const arrowLayers = drawArrow(L.latLng(cell.lat, cell.lng), cell.bearing, cell.speed_kmh);
+
+    circle.on('mouseover', (e) => showTooltip(e, cell));
+    circle.on('mousemove', (e) => moveTooltip(e));
+    circle.on('mouseout', () => hideTooltip());
+    circle.on('click', (e) => {
+      if (tooltipVisible) { hideTooltip(); } else { showTooltip(e, cell); }
+    });
+
+    cellLayers.push(circle, trendMarker);
+    if (arrowLayers) arrowLayers.forEach(l => cellLayers.push(l));
+  });
+
+  document.querySelectorAll('.ctrl-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+}
+
+function setScenario(key) { renderScenario(key); }
+
+map.on('moveend zoomend', () => {
+  const activeBtn = document.querySelector('.ctrl-btn.active');
+  if (activeBtn) {
+    const key = activeBtn.getAttribute('onclick').match(/'(\w+)'/)[1];
+    renderScenario(key);
+  }
+});
+
+document.querySelector('.ctrl-btn.active').dispatchEvent(new MouseEvent('click', {bubbles:true}));
+</script>
+</body>
+</html>
